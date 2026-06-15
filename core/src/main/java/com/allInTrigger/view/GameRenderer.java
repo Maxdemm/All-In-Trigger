@@ -49,7 +49,7 @@ public class GameRenderer {
     private WeaponPanel weaponPanel;
     private UpgradeUI upgradeUI;
     private SlotMachineUI slotMachineUI;
-
+    private Rectangle lockedRoomBounds = null;
     private List<Coin> coins;
     private List<HealthPack> healthPacks;
     private List<LootDrop> lootDrops;
@@ -476,7 +476,12 @@ public class GameRenderer {
         currentRoom = null;
 
         for (Room room : rooms) {
-            if (room.playerIsInRoom(playerX, playerY, PLAYER_WIDTH, PLAYER_HEIGHT)) {
+            // ФІКС: замість координат гравця передаємо перевірку з відступом всередину кімнати.
+            // Кімната зафіксує вхід, тільки якщо гравець зайшов на 20 пікселів вглиб неї.
+            float checkX = playerX + PLAYER_WIDTH / 2f;
+            float checkY = playerY + PLAYER_HEIGHT / 2f;
+
+            if (room.playerIsInRoom(checkX, checkY, 1f, 1f)) {
                 currentRoom = room;
                 break;
             }
@@ -485,7 +490,28 @@ public class GameRenderer {
         if (currentRoom != previousRoom && currentRoom != null && !currentRoom.isCleared) {
             if (!currentRoom.isEntered) {
                 currentRoom.enter();
-                roomLocked = true;
+
+                // ФІКС: Підштовхуємо гравця до центру кімнати, щоб його не затиснуло дверима
+                float directionX = (currentRoom.bounds.x + currentRoom.bounds.width / 2f) - (playerX + PLAYER_WIDTH / 2f);
+                float directionY = (currentRoom.bounds.y + currentRoom.bounds.height / 2f) - (playerY + PLAYER_HEIGHT / 2f);
+
+                // Нормалізуємо і штовхаємо на 35 пікселів всередину
+                float length = (float) Math.sqrt(directionX * directionX + directionY * directionY);
+                if (length > 0) {
+                    playerX += (directionX / length) * 35f;
+                    playerY += (directionY / length) * 35f;
+                }
+
+                // якщо в кімнаті є вороги — блокуємо вихід
+                if (!currentRoom.enemies.isEmpty()) {
+                    roomLocked = true;
+                    lockedRoomBounds = currentRoom.bounds;
+
+                    // закриваємо всі двері
+                    for (DoorView door : roomView.getDoors()) {
+                        door.setOpen(false);
+                    }
+                }
             }
         }
 
@@ -493,7 +519,6 @@ public class GameRenderer {
             roomLocked = false;
         }
     }
-
     private void fireWeapon(float delta) {
         if (playerMoney < currentWeapon.costPerShot) {
             return;
@@ -734,17 +759,46 @@ public class GameRenderer {
     }
 
     private boolean isColliding(Rectangle bounds) {
+        // 1. Перевірка стандартних стін та дверей на карті
         for (WallView wall : roomView.getWalls()) {
             if (bounds.overlaps(wall.getBounds())) return true;
         }
         for (DoorView door : roomView.getDoors()) {
             if (!door.isOpen() && bounds.overlaps(door.getBounds())) return true;
         }
+
+        // 2. ФІКС: Блокування виходу з кімнати, якщо roomLocked активний
+        if (roomLocked && currentRoom != null) {
+            // Отримуємо межі поточної кімнати
+            Rectangle rb = currentRoom.bounds;
+
+            // Перевіряємо, чи гравець намагається вийти за межі прямокутника кімнати.
+            // Якщо хоча б одна сторона об'єкта (гравця/ворога) виходить за межі кімнати — повертаємо true (колізія)
+            if (bounds.x < rb.x ||
+                bounds.x + bounds.width > rb.x + rb.width ||
+                bounds.y < rb.y ||
+                bounds.y + bounds.height > rb.y + rb.height) {
+                return true;
+            }
+        }
+
         return false;
     }
 
     private void interactWithDoors() {
-        Rectangle interactionArea = new Rectangle(playerX - 20, playerY - 20, PLAYER_WIDTH + 40, PLAYER_HEIGHT + 40);
+
+        // кімната заблокована — двері не працюють
+        if (roomLocked) {
+            return;
+        }
+
+        Rectangle interactionArea = new Rectangle(
+            playerX - 20,
+            playerY - 20,
+            PLAYER_WIDTH + 40,
+            PLAYER_HEIGHT + 40
+        );
+
         for (DoorView door : roomView.getDoors()) {
             if (interactionArea.overlaps(door.getBounds())) {
                 door.setOpen(!door.isOpen());
