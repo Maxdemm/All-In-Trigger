@@ -11,7 +11,6 @@ import com.badlogic.gdx.graphics.glutils.ShapeRenderer;
 import com.badlogic.gdx.math.Matrix4;
 import com.badlogic.gdx.math.Rectangle;
 import com.allInTrigger.view.player.PlayerView;
-import com.allInTrigger.view.enemy.EnemyView;
 import com.allInTrigger.view.room.DoorView;
 import com.allInTrigger.view.room.RoomView;
 import com.allInTrigger.view.room.WallView;
@@ -24,11 +23,10 @@ import com.allInTrigger.view.effects.HealTextView;
 import com.allInTrigger.view.ui.HUD;
 import com.allInTrigger.view.ui.MinimapUI;
 import com.allInTrigger.view.ui.SlotMachineUI;
+import com.allInTrigger.view.ui.SoundManager; // ← ЗВУК
 import com.allInTrigger.view.ui.UpgradeUI;
 import com.allInTrigger.view.ui.WeaponPanel;
 import com.allInTrigger.view.model.*;
-
-import com.allInTrigger.GameSettings;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -43,13 +41,12 @@ public class GameRenderer {
 
     private RoomView roomView;
     private PlayerView playerView;
-    private EnemyView enemyView; // Додано гарний вигляд ворогів
     private HUD hud;
     private MinimapUI minimapUI;
     private WeaponPanel weaponPanel;
     private UpgradeUI upgradeUI;
     private SlotMachineUI slotMachineUI;
-    private Rectangle lockedRoomBounds = null;
+
     private List<Coin> coins;
     private List<HealthPack> healthPacks;
     private List<LootDrop> lootDrops;
@@ -59,13 +56,11 @@ public class GameRenderer {
     private List<ExplosionEffect> explosions;
     private List<HealTextView> healTexts;
 
-    // Room system
     private List<Room> rooms;
     private Room currentRoom;
     private boolean isInRoom = false;
     private boolean roomLocked = false;
 
-    // Weapons and bullets
     private Weapon currentWeapon;
     private List<Weapon> availableWeapons;
     private List<Bullet> bullets;
@@ -77,14 +72,12 @@ public class GameRenderer {
     private final float PLAYER_HEIGHT = 36f;
     private final float PLAYER_SPEED = 300f;
 
-    // Gamble Knight: Гроші = Здоров'я
     private int playerMoney = 100;
     private int initialMoney = 100;
     private final int MAX_MONEY = 1000;
     private float moneyShakeAmount = 0f;
     private float moneyShakeTimer = 0f;
 
-    // Система рівнів
     private int currentLevel = 1;
     private float inflationTimer = 0f;
     private boolean levelCleared = false;
@@ -94,8 +87,6 @@ public class GameRenderer {
     private boolean isGameOverScreen = false;
     private float attackVisualTimer = 0f;
     private float camTime = 0;
-
-    private GameSettings gameSettings;
 
     public GameRenderer() {
         batch = new SpriteBatch();
@@ -109,7 +100,6 @@ public class GameRenderer {
 
         roomView = new RoomView();
         playerView = new PlayerView();
-        enemyView = new EnemyView(); // Ініціалізація красивого вигляду ворогів
 
         hud = new HUD();
         minimapUI = new MinimapUI();
@@ -131,8 +121,6 @@ public class GameRenderer {
         availableWeapons = new ArrayList<>();
         random = new Random();
 
-        gameSettings = new GameSettings();
-
         availableWeapons.add(Weapon.createPistol());
         availableWeapons.add(Weapon.createShotgun());
         availableWeapons.add(Weapon.createRifle());
@@ -143,7 +131,6 @@ public class GameRenderer {
     }
 
     private void initializeRoomsAndEntities() {
-        // 1. Очищення всього старого
         coins.clear();
         healthPacks.clear();
         lootDrops.clear();
@@ -151,7 +138,6 @@ public class GameRenderer {
         bullets.clear();
         clearAllEffects();
 
-        // 2. Налаштування економіки рівня
         if (currentLevel == 1) {
             playerMoney = GameConfig.Level1.INITIAL_MONEY;
             initialMoney = GameConfig.Level1.INITIAL_MONEY;
@@ -161,92 +147,36 @@ public class GameRenderer {
         } else if (currentLevel == 3) {
             playerMoney = GameConfig.Level3.INITIAL_MONEY;
             initialMoney = GameConfig.Level3.INITIAL_MONEY;
-        } else {
-            playerMoney = GameConfig.Level3.INITIAL_MONEY + (currentLevel - 3) * 20;
-            initialMoney = playerMoney;
         }
-
-        // 3. Створення кімнат
-
-        // SPAWN ROOM (Безпечна зона)
-        Room spawnRoom = new Room(-1, 100, 250, 200, 200, 0);
-        rooms.add(spawnRoom);
-
-        // ROOM 1
-        Room room1 = new Room(0, 50, 800, 400, 400, 0);
-        int baseCount1 = 3 + Math.max(0, currentLevel - 1);
-        for (int i = 0; i < baseCount1; i++) {
-            spawnEnemySafely(room1, (i % 3 == 0) ? "ranged" : "melee");
-        }
-        rooms.add(room1);
-
-        // ROOM 2
-        Room room2 = new Room(1, 650, 50, 450, 450, 0);
-        int baseCount2 = 4 + Math.max(0, currentLevel - 1);
-        for (int i = 0; i < baseCount2; i++) {
-            spawnEnemySafely(room2, (i % 2 == 0) ? "melee" : "ranged");
-        }
-        rooms.add(room2);
-
-        // ROOM 3: Фінальна кімната (з порталом)
-        Room room3 = new Room(2, 1300, 800, 450, 400, currentLevel);
-        int baseCount3 = 5 + Math.max(0, currentLevel - 1) * 2;
-        for (int i = 0; i < baseCount3; i++) {
-            spawnEnemySafely(room3, (i % 2 == 0) ? "melee" : "ranged");
-        }
-        rooms.add(room3);
 
         coins.add(new Coin(300, 250));
 
+        Room spawnRoom = new Room(-1, 100, 250, 200, 200, 0);
+        rooms.add(spawnRoom);
+
+        Room room1 = new Room(0, 50, 800, 400, 400, 1);
+        room1.addEnemy(new Enemy(150, 950, "melee"));
+        room1.addEnemy(new Enemy(250, 900, "melee"));
+        room1.addEnemy(new Enemy(200, 850, "ranged"));
+        rooms.add(room1);
+
+        Room room2 = new Room(1, 650, 50, 450, 450, 2);
+        room2.addEnemy(new Enemy(750, 250, "melee"));
+        room2.addEnemy(new Enemy(950, 150, "ranged"));
+        room2.addEnemy(new Enemy(800, 300, "melee"));
+        room2.addEnemy(new Enemy(850, 200, "ranged"));
+        rooms.add(room2);
+
+        Room room3 = new Room(2, 1300, 800, 450, 400, 3);
+        room3.addEnemy(new Enemy(1400, 950, "melee"));
+        room3.addEnemy(new Enemy(1500, 1050, "ranged"));
+        room3.addEnemy(new Enemy(1550, 950, "melee"));
+        room3.addEnemy(new Enemy(1600, 1000, "ranged"));
+        room3.addEnemy(new Enemy(1650, 900, "melee"));
+        rooms.add(room3);
+
         playerX = 150f;
         playerY = 300f;
-    }
-
-    /**
-     * Допоміжний метод для пошуку безпечного місця появи ворога всередині кімнати.
-     * Перевіряє, щоб ворог не з'явився у стіні або за межами карти.
-     */
-    private void spawnEnemySafely(Room room, String type) {
-        float margin = 60f; // Відступ від стін для безпеки
-        float ex = 0, ey = 0;
-        boolean posValid = false;
-        int attempts = 0;
-
-        // Створюємо тимчасовий прямокутник для перевірки колізій (розмір ворога 32x32)
-        Rectangle tempBounds = new Rectangle(0, 0, 32, 32);
-
-        // Пробуємо знайти місце (максимум 15 спроб)
-        while (!posValid && attempts < 15) {
-            ex = room.bounds.x + margin + random.nextFloat() * (room.bounds.width - margin * 2);
-            ey = room.bounds.y + margin + random.nextFloat() * (room.bounds.height - margin * 2);
-
-            tempBounds.setPosition(ex, ey);
-
-            // Використовуємо метод перевірки колізій зі стінами та дверима
-            if (!isColliding(tempBounds)) {
-                posValid = true;
-            }
-            attempts++;
-        }
-
-        Enemy e = new Enemy(ex, ey, type);
-        applyDifficultyToEnemy(e);
-        room.addEnemy(e);
-    }
-
-    private void applyDifficultyToEnemy(Enemy enemy) {
-        if (enemy == null || gameSettings == null) return;
-        float hpMult = gameSettings.getHpMultiplier();
-        float speedMult = gameSettings.getSpeedMultiplier();
-
-        if (currentLevel >= 4) {
-            float extra = 1f + (currentLevel - 3) * 0.6f;
-            hpMult *= extra;
-            speedMult *= 1f + (currentLevel - 3) * 0.2f;
-        }
-
-        enemy.hp = enemy.hp * hpMult;
-        enemy.speed = enemy.speed * speedMult;
     }
 
     private void clearAllEffects() {
@@ -274,18 +204,12 @@ public class GameRenderer {
         levelCleared = false;
         bullets.clear();
         initializeRoomsAndEntities();
+        // ── Відновлюємо музику рівня після рестарту ───────────────────────
+        SoundManager.getInstance().playLevelMusic();
     }
 
     public void render() {
         float delta = Gdx.graphics.getDeltaTime();
-
-        if (Gdx.input.isKeyJustPressed(Input.Keys.F9)) {
-            gameSettings.cycleDifficulty();
-            for (Enemy e : getAllEnemies()) {
-                e.hp = e.hp * gameSettings.getHpMultiplier();
-                e.speed = e.speed * gameSettings.getSpeedMultiplier();
-            }
-        }
 
         if (isGameOverScreen) {
             gameOverTimer += delta;
@@ -341,7 +265,6 @@ public class GameRenderer {
 
         if (Gdx.input.isKeyJustPressed(Input.Keys.E)) {
             interactWithDoors();
-            tryEnterPortal();
         }
 
         currentWeapon.update(delta);
@@ -351,6 +274,7 @@ public class GameRenderer {
 
         Rectangle playerRect = new Rectangle(playerX, playerY, PLAYER_WIDTH, PLAYER_HEIGHT);
 
+        // Update bullets
         for (int i = bullets.size() - 1; i >= 0; i--) {
             Bullet bullet = bullets.get(i);
             bullet.update(delta);
@@ -374,6 +298,7 @@ public class GameRenderer {
                             playerMoney += moneyReward;
                             moneyShakeAmount = GameConfig.MONEY_SHAKE_AMOUNT;
                             moneyShakeTimer = 0.15f;
+                            SoundManager.getInstance().playCoin(); // ← ЗВУК нагороди
 
                             if (random.nextFloat() < 0.6f) {
                                 lootDrops.add(new LootDrop(enemy.x, enemy.y, "coin"));
@@ -390,12 +315,14 @@ public class GameRenderer {
             }
         }
 
+        // Collect coins
         for (Coin coin : coins) {
             if (!coin.isCollected && playerRect.overlaps(coin.getBounds())) {
                 coin.isCollected = true;
                 playerMoney += 20;
                 moneyShakeAmount = 2f;
                 moneyShakeTimer = 0.1f;
+                SoundManager.getInstance().playCoin(); // ← ЗВУК монети
 
                 for (int j = 0; j < 6; j++) {
                     coinEffects.add(new CoinEffectView(coin.x, coin.y));
@@ -403,6 +330,7 @@ public class GameRenderer {
             }
         }
 
+        // Collect loot drops
         for (int i = lootDrops.size() - 1; i >= 0; i--) {
             LootDrop loot = lootDrops.get(i);
             if (!loot.collected && playerRect.overlaps(loot.getBounds())) {
@@ -411,11 +339,13 @@ public class GameRenderer {
                     playerMoney += 15;
                     moneyShakeAmount = 1.5f;
                     moneyShakeTimer = 0.1f;
+                    SoundManager.getInstance().playCoin(); // ← ЗВУК лут-монети
                 }
                 lootDrops.remove(i);
             }
         }
 
+        // Update enemies
         if (currentRoom != null) {
             for (int i = currentRoom.enemies.size() - 1; i >= 0; i--) {
                 Enemy enemy = currentRoom.enemies.get(i);
@@ -443,6 +373,7 @@ public class GameRenderer {
             }
         }
 
+        // Update effects
         for (int i = coinEffects.size() - 1; i >= 0; i--) {
             CoinEffectView e = coinEffects.get(i);
             e.update(delta);
@@ -476,12 +407,7 @@ public class GameRenderer {
         currentRoom = null;
 
         for (Room room : rooms) {
-            // ФІКС: замість координат гравця передаємо перевірку з відступом всередину кімнати.
-            // Кімната зафіксує вхід, тільки якщо гравець зайшов на 20 пікселів вглиб неї.
-            float checkX = playerX + PLAYER_WIDTH / 2f;
-            float checkY = playerY + PLAYER_HEIGHT / 2f;
-
-            if (room.playerIsInRoom(checkX, checkY, 1f, 1f)) {
+            if (room.playerIsInRoom(playerX, playerY, PLAYER_WIDTH, PLAYER_HEIGHT)) {
                 currentRoom = room;
                 break;
             }
@@ -490,28 +416,7 @@ public class GameRenderer {
         if (currentRoom != previousRoom && currentRoom != null && !currentRoom.isCleared) {
             if (!currentRoom.isEntered) {
                 currentRoom.enter();
-
-                // ФІКС: Підштовхуємо гравця до центру кімнати, щоб його не затиснуло дверима
-                float directionX = (currentRoom.bounds.x + currentRoom.bounds.width / 2f) - (playerX + PLAYER_WIDTH / 2f);
-                float directionY = (currentRoom.bounds.y + currentRoom.bounds.height / 2f) - (playerY + PLAYER_HEIGHT / 2f);
-
-                // Нормалізуємо і штовхаємо на 35 пікселів всередину
-                float length = (float) Math.sqrt(directionX * directionX + directionY * directionY);
-                if (length > 0) {
-                    playerX += (directionX / length) * 35f;
-                    playerY += (directionY / length) * 35f;
-                }
-
-                // якщо в кімнаті є вороги — блокуємо вихід
-                if (!currentRoom.enemies.isEmpty()) {
-                    roomLocked = true;
-                    lockedRoomBounds = currentRoom.bounds;
-
-                    // закриваємо всі двері
-                    for (DoorView door : roomView.getDoors()) {
-                        door.setOpen(false);
-                    }
-                }
+                roomLocked = true;
             }
         }
 
@@ -519,12 +424,14 @@ public class GameRenderer {
             roomLocked = false;
         }
     }
+
     private void fireWeapon(float delta) {
         if (playerMoney < currentWeapon.costPerShot) {
             return;
         }
 
         currentWeapon.shoot();
+        SoundManager.getInstance().playShoot(); // ← ЗВУК пострілу
 
         playerMoney -= currentWeapon.costPerShot;
         moneyShakeAmount = GameConfig.MONEY_SHAKE_AMOUNT;
@@ -588,21 +495,15 @@ public class GameRenderer {
         }
 
         if (currentRoom != null) {
-            // Використовуємо новий красивий рендеринг ворогів
             for (Enemy enemy : currentRoom.enemies) {
-                enemyView.render(globalShapeRenderer, enemy.x, enemy.y, enemy.type, camTime);
+                enemy.render(globalShapeRenderer);
             }
 
-            if (currentRoom.isCleared
-                && currentRoom.isPortalEnabledForCurrentLevel(currentLevel)) {
-
-                draw3DPortal(
-                    currentRoom.portalBounds.x,
-                    currentRoom.portalBounds.y,
-                    camTime
-                );
+            if (currentRoom.isCleared) {
+                drawPortal(currentRoom.portalBounds.x, currentRoom.portalBounds.y, camTime);
             }
         }
+
         if (attackVisualTimer > 0) {
             globalShapeRenderer.setColor(1, 1, 1, 0.35f);
             globalShapeRenderer.circle(playerX + PLAYER_WIDTH / 2f, playerY + PLAYER_HEIGHT / 2f, 55f);
@@ -641,7 +542,7 @@ public class GameRenderer {
         for (HealTextView e : healTexts) e.render(batch);
     }
 
-    public void draw3DPortal(float x, float y, float time) {
+    private void drawPortal(float x, float y, float time) {
         globalShapeRenderer.setColor(0, 0, 0, 0.4f);
         globalShapeRenderer.ellipse(x - 20, y - 8, 90, 20);
         float pulse = (float) Math.sin(time * 5f) * 4f;
@@ -676,7 +577,7 @@ public class GameRenderer {
         gameOverFont.getData().setScale(1.5f);
         gameOverFont.setColor(Color.WHITE);
 
-        String levelName = getLevelName(currentLevel);
+        String levelName = (currentLevel == 1 ? "Трущоби" : currentLevel == 2 ? "Казино" : "Волл-Стріт");
         gameOverFont.draw(batch, "Level " + currentLevel + ": " + levelName, 50, 630);
 
         gameOverFont.getData().setScale(1.2f);
@@ -695,10 +596,7 @@ public class GameRenderer {
             gameOverFont.getData().setScale(2f);
             gameOverFont.draw(batch, "KILL ALL ENEMIES!", 300, 680);
         }
-        if (currentRoom != null
-            && currentRoom.isCleared
-            && currentRoom.isPortalEnabledForCurrentLevel(currentLevel)) {
-
+        if (currentRoom != null && currentRoom.isCleared) {
             gameOverFont.setColor(Color.GREEN);
             gameOverFont.getData().setScale(2f);
             gameOverFont.draw(batch, "EXIT PORTAL OPEN!", 300, 680);
@@ -710,17 +608,7 @@ public class GameRenderer {
             gameOverFont.draw(batch, "INFLATION: -$1 every 2 sec", 50, 480);
         }
 
-        gameOverFont.setColor(Color.WHITE);
-        gameOverFont.getData().setScale(1.2f);
-        gameOverFont.draw(batch, "Difficulty: " + gameSettings.getDifficulty().name(), 50, 440);
-
         batch.end();
-
-        try {
-            minimapUI.render(batch, playerX, playerY, coins, getAllEnemies());
-        } catch (Throwable t) {
-            // safe-ignore
-        }
     }
 
     private List<Enemy> getAllEnemies() {
@@ -759,73 +647,23 @@ public class GameRenderer {
     }
 
     private boolean isColliding(Rectangle bounds) {
-        // 1. Перевірка стандартних стін та дверей на карті
         for (WallView wall : roomView.getWalls()) {
             if (bounds.overlaps(wall.getBounds())) return true;
         }
         for (DoorView door : roomView.getDoors()) {
             if (!door.isOpen() && bounds.overlaps(door.getBounds())) return true;
         }
-
-        // 2. ФІКС: Блокування виходу з кімнати, якщо roomLocked активний
-        if (roomLocked && currentRoom != null) {
-            // Отримуємо межі поточної кімнати
-            Rectangle rb = currentRoom.bounds;
-
-            // Перевіряємо, чи гравець намагається вийти за межі прямокутника кімнати.
-            // Якщо хоча б одна сторона об'єкта (гравця/ворога) виходить за межі кімнати — повертаємо true (колізія)
-            if (bounds.x < rb.x ||
-                bounds.x + bounds.width > rb.x + rb.width ||
-                bounds.y < rb.y ||
-                bounds.y + bounds.height > rb.y + rb.height) {
-                return true;
-            }
-        }
-
         return false;
     }
 
     private void interactWithDoors() {
-
-        // кімната заблокована — двері не працюють
-        if (roomLocked) {
-            return;
-        }
-
-        Rectangle interactionArea = new Rectangle(
-            playerX - 20,
-            playerY - 20,
-            PLAYER_WIDTH + 40,
-            PLAYER_HEIGHT + 40
-        );
-
+        Rectangle interactionArea = new Rectangle(playerX - 20, playerY - 20, PLAYER_WIDTH + 40, PLAYER_HEIGHT + 40);
         for (DoorView door : roomView.getDoors()) {
             if (interactionArea.overlaps(door.getBounds())) {
                 door.setOpen(!door.isOpen());
                 break;
             }
         }
-    }
-
-    private void tryEnterPortal() {
-        if (currentRoom == null) return;
-        if (!currentRoom.isCleared) return;
-        if (!currentRoom.isPortalEnabledForCurrentLevel(currentLevel)) return;
-
-        Rectangle playerRect = new Rectangle(playerX, playerY, PLAYER_WIDTH, PLAYER_HEIGHT);
-        if (playerRect.overlaps(currentRoom.portalBounds)) {
-            goToNextLevel();
-        }
-    }
-
-    private void goToNextLevel() {
-        currentLevel++;
-        if (currentLevel > 7) currentLevel = 1;
-
-        playerX = 150f;
-        playerY = 300f;
-        bullets.clear();
-        initializeRoomsAndEntities();
     }
 
     public void dispose() {
@@ -842,18 +680,7 @@ public class GameRenderer {
 
         clearAllEffects();
         bullets.clear();
-    }
 
-    private String getLevelName(int level) {
-        switch (level) {
-            case 1: return "Трущоби";
-            case 2: return "Казино";
-            case 3: return "Волл-Стріт";
-            case 4: return "Бізнес-центр";
-            case 5: return "Фінансова глибина";
-            case 6: return "Крипто-лабіринт";
-            case 7: return "Космічна станція";
-            default: return "Невідомо";
-        }
+        SoundManager.getInstance().dispose(); // ← ЗВУК: очищаємо ресурси
     }
 }
