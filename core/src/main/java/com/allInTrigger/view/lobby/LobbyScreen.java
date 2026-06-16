@@ -156,25 +156,31 @@ public class LobbyScreen implements Screen {
     }
 
     private void handleInput(float delta) {
-        float speed = PLAYER_SPEED * delta;
+        float moveX = 0f;
+        float moveY = 0f;
 
-        float nextX = playerPos.x;
-        float nextY = playerPos.y;
+        if (Gdx.input.isKeyPressed(Input.Keys.W)) moveY += 1f;
+        if (Gdx.input.isKeyPressed(Input.Keys.S)) moveY -= 1f;
+        if (Gdx.input.isKeyPressed(Input.Keys.A)) moveX -= 1f;
+        if (Gdx.input.isKeyPressed(Input.Keys.D)) moveX += 1f;
 
-        if (Gdx.input.isKeyPressed(Input.Keys.W)) nextY += speed;
-        if (Gdx.input.isKeyPressed(Input.Keys.S)) nextY -= speed;
-        if (Gdx.input.isKeyPressed(Input.Keys.A)) nextX -= speed;
-        if (Gdx.input.isKeyPressed(Input.Keys.D)) nextX += speed;
+        if (moveX != 0f || moveY != 0f) {
+            float length = (float) Math.sqrt(moveX * moveX + moveY * moveY);
+            float dx = (moveX / length) * PLAYER_SPEED * delta;
+            float dy = (moveY / length) * PLAYER_SPEED * delta;
 
-        Rectangle bx = new Rectangle(nextX, playerPos.y, PLAYER_WIDTH, PLAYER_HEIGHT);
-        Rectangle by = new Rectangle(playerPos.x, nextY, PLAYER_WIDTH, PLAYER_HEIGHT);
+            Rectangle bx = new Rectangle(playerPos.x + dx, playerPos.y, PLAYER_WIDTH, PLAYER_HEIGHT);
+            boolean cx = false;
+            for (Rectangle w : walls)  { if (bx.overlaps(w)) cx = true; }
+            for (Rectangle c : crates) { if (bx.overlaps(c)) cx = true; }
+            if (!cx) playerPos.x += dx;
 
-        boolean cx = false, cy = false;
-        for (Rectangle w : walls)  { if (bx.overlaps(w)) cx = true; if (by.overlaps(w)) cy = true; }
-        for (Rectangle c : crates) { if (bx.overlaps(c)) cx = true; if (by.overlaps(c)) cy = true; }
-
-        if (!cx) playerPos.x = nextX;
-        if (!cy) playerPos.y = nextY;
+            Rectangle by = new Rectangle(playerPos.x, playerPos.y + dy, PLAYER_WIDTH, PLAYER_HEIGHT);
+            boolean cy = false;
+            for (Rectangle w : walls)  { if (by.overlaps(w)) cy = true; }
+            for (Rectangle c : crates) { if (by.overlaps(c)) cy = true; }
+            if (!cy) playerPos.y += dy;
+        }
     }
 
     private void checkPortalCollision() {

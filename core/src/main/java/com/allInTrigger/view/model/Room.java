@@ -1,10 +1,9 @@
 package com.allInTrigger.view.model;
 
 import com.badlogic.gdx.math.Rectangle;
+import com.badlogic.gdx.math.Vector2;
 import java.util.ArrayList;
 import java.util.List;
-import com.allInTrigger.map.MapRegistry;
-import com.allInTrigger.map.LevelMap;
 
 public class Room {
     public int id;
@@ -12,16 +11,31 @@ public class Room {
     public List<Enemy> enemies;
     public boolean isCleared = false;
     public boolean isEntered = false;
-    public int difficulty = 1; // 1, 2, 3 for different levels
-    public Rectangle portalBounds; // Portal location when room is cleared
+    public int difficulty = 1;
+    public Rectangle portalBounds;
+    public boolean isExitPortal = false;
+
+    public int gridX;
+    public int gridY;
+    public boolean isLarge = false;
+    public boolean isEmptyZenRoom = false;
+    public List<Vector2> trees;
+
+    public int maxWaves = 1;
+    public int currentWave = 1;
+    public int baseEnemiesPerWave = 2;
+
+    public boolean isWaitingForWave = false;
+    public float waveDelayTimer = 0f;
+    public float waveAnnouncementTimer = 0f;
 
     public Room(int id, float x, float y, float width, float height, int difficulty) {
         this.id = id;
         this.bounds = new Rectangle(x, y, width, height);
         this.difficulty = difficulty;
         this.enemies = new ArrayList<>();
+        this.trees = new ArrayList<>();
 
-        // Portal is at the center of the room
         float centerX = x + width / 2 - 20;
         float centerY = y + height / 2 - 40;
         this.portalBounds = new Rectangle(centerX, centerY, 40, 80);
@@ -46,24 +60,6 @@ public class Room {
     public void clear() {
         isCleared = true;
         isEntered = false;
-    }
-
-    /**
-     * Checks whether this room should show a portal when cleared. Default true if no level map registered.
-     */
-    public boolean isPortalEnabledForCurrentLevel(int levelId) {
-        try {
-            LevelMap map = MapRegistry.get(levelId).orElse(null);
-            if (map == null) return true; // no map -> keep old behaviour
-            // If the level explicitly enables portals for any room, respect the per-room flag.
-            if (map.hasAnyPortalEnabled()) {
-                return map.isPortalEnabledForRoom(this.id);
-            }
-            // If no portals are explicitly enabled for the level, default to true (old behaviour)
-            return true;
-        } catch (Throwable t) {
-            return true; // fail-safe: show portal if anything goes wrong
-        }
     }
 
     public boolean playerIsInRoom(float playerX, float playerY, float playerWidth, float playerHeight) {

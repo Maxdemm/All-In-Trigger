@@ -4,6 +4,7 @@ import com.badlogic.gdx.graphics.Color;
 import com.badlogic.gdx.graphics.glutils.ShapeRenderer;
 import com.badlogic.gdx.math.Rectangle;
 import com.badlogic.gdx.math.Vector2;
+import java.util.List;
 
 public class Enemy {
     public float x, y;
@@ -12,16 +13,20 @@ public class Enemy {
     public float speed;
     public float hp = 20f;
     public String type;
+    private final Rectangle bounds;
+    public float fireTimer = 0f;
+    public float fireCooldown = 1.5f;
 
     public Enemy(float x, float y, String type) {
         this.x = x;
         this.y = y;
         this.type = type;
         this.speed = type.equals("melee") ? 110f : 80f;
+        this.bounds = new Rectangle(x, y, width, height);
     }
 
     public Rectangle getBounds() {
-        return new Rectangle(x, y, width, height);
+        return bounds;
     }
 
     public void update(float delta, float playerX, float playerY) {
@@ -33,23 +38,59 @@ public class Enemy {
             direction.nor();
             this.x += direction.x * speed * delta;
             this.y += direction.y * speed * delta;
+            bounds.setPosition(this.x, this.y);
         }
     }
 
-    public void updateInRoom(float delta, float playerX, float playerY, Rectangle roomBounds) {
+    public void updateInRoom(float delta, float playerX, float playerY, Rectangle roomBounds, List<Enemy> currentRoomEnemies) {
         Vector2 direction = new Vector2(playerX - this.x, playerY - this.y);
         float distance = direction.len();
 
         // Only chase if player is in room and reasonably close
         if (distance < 450f && distance > 5f) {
             direction.nor();
-            float newX = this.x + direction.x * speed * delta;
-            float newY = this.y + direction.y * speed * delta;
+
+            float targetVX = 0f;
+            float targetVY = 0f;
+
+            if (type.equals("melee")) {
+                targetVX = direction.x * speed;
+                targetVY = direction.y * speed;
+            } else {
+                fireTimer += delta;
+                float idealDistance = 200f;
+                if (distance > idealDistance + 30f) {
+                    targetVX = direction.x * speed;
+                    targetVY = direction.y * speed;
+                } else if (distance < idealDistance - 30f) {
+                    targetVX = -direction.x * speed;
+                    targetVY = -direction.y * speed;
+                } else {
+                    targetVX = -direction.y * (speed * 0.5f);
+                    targetVY = direction.x * (speed * 0.5f);
+                }
+            }
+
+            Vector2 separationForce = new Vector2();
+            for (Enemy other : currentRoomEnemies) {
+                if (other == this) continue;
+                float distToOther = Vector2.dst(this.x, this.y, other.x, other.y);
+                if (distToOther < 28f) {
+                    separationForce.add(this.x - other.x, this.y - other.y).nor().scl(speed * 0.6f);
+                }
+            }
+
+            float finalVX = targetVX + separationForce.x;
+            float finalVY = targetVY + separationForce.y;
+
+            float newX = this.x + finalVX * delta;
+            float newY = this.y + finalVY * delta;
 
             // Keep enemy within room bounds
-            if (roomBounds.contains(newX + width / 2, newY + height / 2)) {
+            if (roomBounds.contains(newX + width / 2f, newY + height / 2f)) {
                 this.x = newX;
                 this.y = newY;
+                bounds.setPosition(this.x, this.y);
             }
         }
     }
@@ -58,7 +99,6 @@ public class Enemy {
         // shadow
         shapeRenderer.setColor(0, 0, 0, 0.25f);
         shapeRenderer.ellipse(x + width/2f, y - 6, width * 0.9f, 10);
-
         // body base
         if (type.equals("melee")) {
             // beefy rounded melee enemy
