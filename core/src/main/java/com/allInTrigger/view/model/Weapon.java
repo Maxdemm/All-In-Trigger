@@ -1,18 +1,14 @@
 package com.allInTrigger.view.model;
 
-import com.badlogic.gdx.math.Vector2;
-import java.util.ArrayList;
-import java.util.List;
-
 public class Weapon {
     public String name;
-    public String type; // "pistol", "shotgun", "rifle", "minigun", "laser"
-    public float fireRate; // seconds between shots
+    public String type;
+    public float fireRate;
     public float bulletSpeed;
-    public float spread; // bullet spread in degrees
+    public float spread;
     public int bulletsPerShot;
     public float damage;
-    public int costPerShot; // Gamble Knight: гроші за постріл
+    public int costPerShot;
     public float timeSinceLastShot = 0;
 
     public Weapon(String name, String type, float fireRate, float bulletSpeed, float spread, int bulletsPerShot, float damage, int costPerShot) {
@@ -23,7 +19,7 @@ public class Weapon {
         this.spread = spread;
         this.bulletsPerShot = bulletsPerShot;
         this.damage = damage;
-        this.costPerShot = costPerShot;
+        this.costPerShot = costPerShot; // Gamble Knight economy
     }
 
     public void update(float delta) {
@@ -38,25 +34,20 @@ public class Weapon {
         timeSinceLastShot = 0;
     }
 
+    // БАЛАНС 2.0:
     public static Weapon createPistol() {
-        return new Weapon("Pistol", "pistol", 0.15f, 600f, 5f, 1, 10f, 1);
+        return new Weapon("Pistol", "pistol", 0.35f, 650f, 3f, 1, 15f, 2);
     }
 
     public static Weapon createShotgun() {
-        return new Weapon("Shotgun", "shotgun", 0.5f, 400f, 25f, 8, 8f, 5);
+        return new Weapon("Shotgun", "shotgun", 0.65f, 450f, 25f, 7, 10f, 18);
     }
 
     public static Weapon createRifle() {
-        return new Weapon("Rifle", "rifle", 0.08f, 800f, 2f, 1, 15f, 2);
+        return new Weapon("Rifle", "rifle", 0.15f, 900f, 1.5f, 1, 25f, 8);
     }
 
     public static Weapon createMinigun() {
-        return new Weapon("Minigun", "minigun", 0.05f, 500f, 8f, 1, 5f, 1);
-    }
-
-    public static Weapon createLaser() {
-        return new Weapon("Laser", "laser", 0.2f, 1000f, 1f, 1, 20f, 8);
+        return new Weapon("Minigun", "minigun", 0.06f, 700f, 16f, 1, 8f, 4);
     }
 }
-
-
